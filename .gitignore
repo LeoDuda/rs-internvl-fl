@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Site configuration (copy of scripts/config.example.sh)
+scripts/config.sh
+
+# Outputs
+runs/
+logs/*
+!logs/.gitkeep
+nvflare-workspace/
+*.pt
+*.pth
+*.safetensors
+*.jsonl
+
+.DS_Store
+.idea/
+.vscode/
