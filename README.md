@@ -143,9 +143,6 @@ pytest tests
 
 - BigEarthNet.txt: dataset, benchmark and the RS-InternVL architecture (arXiv:2603.29630).
 - The federated client, aggregators and LoRA helpers started from the NVFlare
-  LoRA fine-tuning example (Apache-2.0); the files derived from it keep their license header.
-- Experiments were run on the HoreKa and HAICORE clusters at KIT.
+  LoRA fine-tuning example https://github.com/NVIDIA/NVFlare/tree/main/examples/advanced/medgemma
+- Experiments were run on the HoreKa 2 and HAICORE clusters at KIT.
 
-## License
-
-TODO
