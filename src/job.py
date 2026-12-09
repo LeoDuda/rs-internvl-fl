@@ -13,6 +13,7 @@ Features:
 - resume from the latest checkpoint with ``--resume``
 - per-client, per-round metrics CSV (train loss, eval loss, per-task accuracy)
 - server aggregation: naive factor averaging or HLoRA (``--aggregator``)
+- optional MLflow tracking + model registry (``--mlflow``, see mlflow_tracking.py)
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from checkpointing import (
     load_round_state,
 )
 from custom_aggregators import HLoRAMaxRankAggregator, NaiveMaxRankAggregator
+from mlflow_tracking import finish_job_run, start_job_run
 from model import DEFAULT_MODEL_NAME_OR_PATH
 
 from nvflare.app_opt.pt.recipes.fedavg import FedAvgRecipe
@@ -115,6 +117,20 @@ def define_parser():
                         choices=("binary", "mcq", "captioning", "bounding box"),
                         help="Filter to a single task type for per-task fine-tuning (paper Section 4.2). "
                              "None = all tasks (multi-task).")
+    mlflow_group = parser.add_argument_group(
+        "MLflow", "Optional tracking + model registry. Credentials come from MLFLOW_TRACKING_USERNAME/PASSWORD.")
+    mlflow_group.add_argument("--mlflow", type=str, default="auto", choices=("auto", "on", "off"),
+                              help="'auto' (default): enabled when MLFLOW_TRACKING_URI is set; 'on': fail if "
+                                   "MLflow is unreachable; 'off'.")
+    mlflow_group.add_argument("--mlflow_experiment", type=str,
+                              default=os.environ.get("MLFLOW_EXPERIMENT_NAME", "rs-internvl-fl"),
+                              help="MLflow experiment (default: $MLFLOW_EXPERIMENT_NAME or rs-internvl-fl).")
+    mlflow_group.add_argument("--mlflow_run_name", type=str, default=None, help="FL run name (default: --job_name).")
+    mlflow_group.add_argument("--mlflow_model_name", type=str, default=os.environ.get("MLFLOW_MODEL_NAME"),
+                              help="Register the final global adapter under this model name "
+                                   "(default: $MLFLOW_MODEL_NAME; unset = no registration).")
+    mlflow_group.add_argument("--mlflow_client_runs", type=str, default="on", choices=("on", "off"),
+                              help="One MLflow child run per site with its own per-round metrics (default on).")
     return parser.parse_args()
 
 
@@ -386,10 +402,19 @@ def main():
         allow_numpy_conversion=False,
     )
 
+    # MLflow FL run (None when tracking is off or unreachable). The aggregator logs into it;
+    # the tracking URI and credentials stay in the environment, not in the job config.
+    mlflow_run = start_job_run(args, checkpoint_dir, site_config,
+                               resuming=resume_path is not None, base_round=base_round)
+    mlflow_kwargs = {}
+    if mlflow_run:
+        mlflow_kwargs = {"mlflow_run_id": mlflow_run["run_id"],
+                         "mlflow_client_runs": args.mlflow_client_runs == "on"}
+
     if args.aggregator == "hlora":
-        aggregator = HLoRAMaxRankAggregator(global_lora_rank=args.global_lora_rank)
+        aggregator = HLoRAMaxRankAggregator(global_lora_rank=args.global_lora_rank, **mlflow_kwargs)
     else:
-        aggregator = NaiveMaxRankAggregator(global_lora_rank=args.global_lora_rank)
+        aggregator = NaiveMaxRankAggregator(global_lora_rank=args.global_lora_rank, **mlflow_kwargs)
 
     recipe = FedAvgRecipe(
         name=args.job_name,
@@ -417,11 +442,23 @@ def main():
             args=(checkpoint_dir, args.num_rounds, args.server_round_timeout),
             daemon=True,
         ).start()
-    run = recipe.execute(env)
-    print()
-    print("Job Status is:", run.get_status())
-    print("Result can be found in:", run.get_result())
-    print()
+    try:
+        run = recipe.execute(env)
+        print()
+        print("Job Status is:", run.get_status())
+        print("Result can be found in:", run.get_result())
+        print()
+    finally:
+        if mlflow_run:  # register the final adapter and close the MLflow runs (FAILED if rounds are missing)
+            last_completed = int(load_round_state(checkpoint_dir).get("last_completed_round", -1))
+            finish_job_run(
+                mlflow_run, args,
+                completed=last_completed >= args.num_rounds - 1,
+                checkpoint_dir=checkpoint_dir,
+                metrics_dir=metrics_dir,
+                checkpoint_path=latest_checkpoint_path(checkpoint_dir),
+                last_round=last_completed,
+            )
 
 
 if __name__ == "__main__":

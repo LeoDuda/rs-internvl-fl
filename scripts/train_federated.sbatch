@@ -27,6 +27,8 @@
 # AGGREGATOR (naive|hlora), LR_SCHEDULE (global_cosine|constant|sawtooth),
 # RESET_OPT_STATE (auto|always|never), PARTITION (country|season|climate_zone),
 # PER_DEVICE_TRAIN_BATCH_SIZE (4), GRAD_ACCUM (1), MAX_STEPS, SAMPLES, RUN_NAME.
+# MLflow (optional, see scripts/config.example.sh): MLFLOW_TRACKING_URI enables tracking;
+# MLFLOW_EXPERIMENT_NAME, MLFLOW_MODEL_NAME (register the final adapter), MLFLOW_CLIENT_RUNS (on|off).
 
 set -euo pipefail
 source scripts/common.sh
@@ -62,6 +64,7 @@ ARGS=()
 [ -n "$TASK" ] && ARGS+=(--task "$TASK")
 [ -n "${HF_PATH:-}" ] && ARGS+=(--hf_path "$HF_PATH")
 [ -n "${MAX_STEPS:-}" ] && ARGS+=(--max_steps "$MAX_STEPS")
+[ -n "${MLFLOW_CLIENT_RUNS:-}" ] && ARGS+=(--mlflow_client_runs "$MLFLOW_CLIENT_RUNS")
 if [ -f "$CHECKPOINT_DIR/round_state.json" ]; then
   ARGS+=(--resume)
   echo "[info] checkpoint found -> resuming from $CHECKPOINT_DIR/round_state.json"
@@ -86,6 +89,7 @@ echo "  Aggregator:  $AGGREGATOR, LR: $LEARNING_RATE ($LR_SCHEDULE), optimizer r
 echo "  Batch:       $PER_DEVICE_BS x grad_accum $GRAD_ACCUM per client (effective $((N_CLIENTS * PER_DEVICE_BS * GRAD_ACCUM)))"
 echo "  Run dir:     $RUN_DIR"
 echo "  Devices:     $GPU_CONFIG"
+echo "  MLflow:      ${MLFLOW_TRACKING_URI:-off}${MLFLOW_MODEL_NAME:+ (register: $MLFLOW_MODEL_NAME)}"
 
 python src/job.py \
   --job_name "$RUN_NAME" \

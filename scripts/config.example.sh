@@ -25,3 +25,16 @@ export RUNS_DIR="$PWD/runs"
 # Compute nodes without internet access: download the models and annotations
 # beforehand (local paths above) and uncomment.
 # export HF_HUB_OFFLINE=1
+
+# Optional MLflow tracking + model registry (see README, "MLflow tracking").
+# Keep the credentials OUT of this file: put them in a private file, e.g.
+#   ~/.mlflow_credentials (chmod 600) containing
+#     export MLFLOW_TRACKING_USERNAME=you@institution.eu
+#     export MLFLOW_TRACKING_PASSWORD=...
+# export MLFLOW_TRACKING_URI="https://mlflow.cloud.ai4eosc.eu"
+# [ -f "$HOME/.mlflow_credentials" ] && source "$HOME/.mlflow_credentials"
+# export MLFLOW_EXPERIMENT_NAME="rs-internvl-fl"
+# export MLFLOW_MODEL_NAME="rs-internvl-fl-adapter"       # unset = no registration
+# Compute nodes without internet access: track to a local file instead, view later with
+#   mlflow ui --backend-store-uri "sqlite:///$RUNS_DIR/mlflow.db"
+# export MLFLOW_TRACKING_URI="sqlite:///$RUNS_DIR/mlflow.db"
