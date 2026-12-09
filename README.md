@@ -49,10 +49,13 @@ src/
   eval_utils.py         generation, answer parsing, BLEU-4, IoU
   run_heldout_eval.py   benchmark evaluation (paper metrics, JSONL + provenance)
   merge_adapters.py     merge several adapters (factor average or SVD of the updates)
+  mlflow_tracking.py    optional MLflow tracking (FL run + one child run per site) and registry
+  fl_mlflow_registry.py MLflow model-registry core (vendored from the EOSC-ARENA WP4 fl-mlflow)
 scripts/
   config.example.sh     paths (copy to scripts/config.sh)
   train_centralized.sbatch, train_federated.sbatch, evaluate.sbatch   SLURM jobs
   patch_nvflare_mig.py  lets the NVFlare simulator use MIG GPU slices
+  mlflow_smoke_test.py  tests the MLflow logging with fake data (no GPU, no data)
 tests/                  CPU tests with mock modules (no downloads)
 ```
 
@@ -138,6 +141,44 @@ python src/merge_adapters.py --method svd --rank 32 \
 ```bash
 pytest tests
 ```
+
+## MLflow tracking (optional)
+
+Set `MLFLOW_TRACKING_URI` (and the credentials `MLFLOW_TRACKING_USERNAME` /
+`MLFLOW_TRACKING_PASSWORD`, e.g. for the AI4EOSC server `https://mlflow.cloud.ai4eosc.eu`) before
+`sbatch scripts/train_federated.sbatch`; see the MLflow block in `scripts/config.example.sh`. Without
+the variable (or with `--mlflow off`) nothing changes.
+
+What gets logged (all by the server; clients never contact MLflow):
+
+| Where | Content |
+|---|---|
+| **FL run** (named after `RUN_NAME`) | all job settings and the per-site partition as parameters; per round the aggregated client metrics (`loss`, `eval_loss`, `acc_overall`, `acc_<task>`, runtimes; weighted by `num_examples`, as the aggregator computes them) and `num_clients`; at the end the per-site `metrics.csv`, `partition.json` and `round_state.json` |
+| **Child run per site** (`<RUN_NAME>/site-1`, ...) | that site's metrics per round under the **same names**, so sites can be compared: expand the FL run, tick the site runs (and the FL run for the aggregate), click **Compare** |
+| **Model registry** (`MLFLOW_MODEL_NAME`) | after a completed run, the final global adapter as a new version: alias `latest`, and `champion` if its aggregated `eval_loss` beats the current holder. The version contains the original `FL_global_model_round-NNN.pt` (loadable by `run_heldout_eval.py` / `merge_adapters.py`) under `global_adapter/`, plus `weights.npz` |
+
+A resubmitted job (`--resume`) continues the same MLflow runs. If the compute nodes have no internet
+access, track to a local SQLite file (`MLFLOW_TRACKING_URI=sqlite:///$RUNS_DIR/mlflow.db`) and browse
+it with `mlflow ui --backend-store-uri sqlite:///$RUNS_DIR/mlflow.db`. Options: `--mlflow
+{auto,on,off}`, `--mlflow_experiment`, `--mlflow_run_name`, `--mlflow_model_name`,
+`--mlflow_client_runs {on,off}`.
+
+### Why not NVFlare's built-in experiment tracking
+
+NVFlare's own tracking has clients log through `MLflowWriter` (from `nvflare.client.tracking`),
+while an `MLflowReceiver` on the server writes the events to MLflow (added with
+`add_experiment_tracking(recipe, "mlflow", ...)`). This repository uses neither. The server
+aggregator (`custom_aggregators.py`) logs the metrics itself through `MlflowClient`
+(`src/mlflow_tracking.py`), because:
+
+- **The metrics are already on the server.** Every client sends `loss`, `eval_loss` and `acc_*` with
+  its model update, so no extra messages are needed.
+- **Run layout.** One FL run with nested per-site runs under the same metric names, kept across
+  `--resume`.
+
+Trade-off: metrics are logged once per round per site (when the site's update arrives, and when the
+round is aggregated), not during local training. For per-step curves (e.g. the loss every
+`logging_steps`), NVFlare's `MLflowWriter` route can be added alongside; the two do not conflict.
 
 ## Acknowledgements
 

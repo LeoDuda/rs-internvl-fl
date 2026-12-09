@@ -22,6 +22,10 @@ Server-side LoRA aggregators for NVFlare (fixed global rank).
 
 Non-LoRA tensors (the S1/S2 projections) are plain weighted averages. Client
 weights come from the ``num_examples`` meta key.
+
+Optional MLflow logging (``mlflow_run_id`` set by job.py): each client's metrics go to
+its own child run and the aggregated metrics to the FL run, one step per round (see
+mlflow_tracking.py). Logging failures never affect aggregation.
 """
 
 from __future__ import annotations
@@ -124,6 +128,9 @@ class _BaseMaxRankLoraAggregator(ModelAggregator):
         global_lora_rank: int,
         global_rank_map: dict[str, int] | None = None,
         weight_meta_key: str = WEIGHT_META_KEY,
+        mlflow_run_id: str | None = None,
+        mlflow_tracking_uri: str | None = None,
+        mlflow_client_runs: bool = True,
     ):
         super().__init__()
         if global_lora_rank <= 0:
@@ -140,6 +147,25 @@ class _BaseMaxRankLoraAggregator(ModelAggregator):
         self.metric_weighted_sum = {}
         self.metric_total_weight = {}
         self.all_metrics = True
+        # MLflow (attribute names = constructor args, so NVFlare can serialize the job config)
+        self.mlflow_run_id = mlflow_run_id
+        self.mlflow_tracking_uri = mlflow_tracking_uri
+        self.mlflow_client_runs = mlflow_client_runs
+        self._mlflow_logger = None
+        self._mlflow_round = None
+
+    def _mlflow(self):
+        """Lazily create the MLflow logger; None if tracking is off or unavailable."""
+        if self._mlflow_logger is None and self.mlflow_run_id:
+            try:
+                from mlflow_tracking import ServerMLflowLogger
+
+                self._mlflow_logger = ServerMLflowLogger(
+                    self.mlflow_run_id, self.mlflow_tracking_uri, self.mlflow_client_runs)
+            except Exception as err:  # e.g. mlflow not installed in the server environment
+                self.info(f"MLflow logging disabled: {err}")
+                self.mlflow_run_id = None
+        return self._mlflow_logger
 
     def _get_weight(self, model: FLModel) -> float:
         meta = model.meta or {}
@@ -195,6 +221,15 @@ class _BaseMaxRankLoraAggregator(ModelAggregator):
         self.total_weight += weight
         self._accept_metrics(model.metrics, weight)
 
+        tracker = self._mlflow()
+        if tracker is not None:
+            meta = model.meta or {}
+            round_num = meta.get("round", model.current_round)
+            round_num = int(round_num) if round_num is not None else len(self.client_lora_params) - 1
+            self._mlflow_round = round_num if self._mlflow_round is None else max(self._mlflow_round, round_num)
+            site = str(meta.get("site_name") or meta.get("client_name") or f"client_{len(self.client_lora_params)}")
+            tracker.log_client(site, round_num, model.metrics, weight)
+
     def _accept_metrics(self, metrics, weight: float) -> None:
         if metrics is None:
             self.all_metrics = False
@@ -247,6 +282,10 @@ class _BaseMaxRankLoraAggregator(ModelAggregator):
                 if self.metric_total_weight.get(key)
             }
 
+        tracker = self._mlflow()
+        if tracker is not None and self._mlflow_round is not None:
+            tracker.log_aggregate(self._mlflow_round, aggregated_metrics, len(self.client_lora_params))
+
         return FLModel(params=aggregated_params, params_type=self.params_type, metrics=aggregated_metrics)
 
     def _aggregation_name(self) -> str:
@@ -265,6 +304,7 @@ class _BaseMaxRankLoraAggregator(ModelAggregator):
         self.metric_weighted_sum = {}
         self.metric_total_weight = {}
         self.all_metrics = True
+        self._mlflow_round = None
 
 
 class NaiveMaxRankAggregator(_BaseMaxRankLoraAggregator):

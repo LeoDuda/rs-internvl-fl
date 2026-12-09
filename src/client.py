@@ -674,6 +674,8 @@ def main():
                   flush=True)
         sent_mb = params_size_mb(params)
         round_runtime_sec = time.perf_counter() - round_start_time
+        metrics["train_runtime_sec"] = train_runtime_sec
+        metrics["round_runtime_sec"] = round_runtime_sec
 
         if args.metrics_csv:
             absolute_round = current_round + args.base_round
@@ -699,7 +701,9 @@ def main():
                 client_name,
             )
 
-        meta = {"num_examples": len(round_pool)}
+        # site_name/round let the server log this site's metrics to MLflow (mlflow_tracking.py)
+        meta = {"num_examples": len(round_pool), "site_name": client_name,
+                "round": current_round + args.base_round}
         if args.max_steps is not None:
             meta[FLMetaKey.NUM_STEPS_CURRENT_ROUND] = args.max_steps
         flare.send(flare.FLModel(params_type=flare.ParamsType.FULL, params=params, metrics=metrics, meta=meta))
