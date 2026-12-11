@@ -364,7 +364,9 @@ def main():
             print(f"  {t} accuracy: {total_result[t]['correct'] / n:.2%} "
                   f"({total_result[t]['correct']}/{n})")
     if bleu4 is not None:
-        print(f"  captioning BLEU-4: {bleu4:.2%} (n={len(cap_pairs)})")
+        print(f"  captioning BLEU-4: {bleu4:.2%} (n={len(cap_pairs)})  "
+              "[lowercased, punctuation removed; the official BigEarthNet.txt script gives ~2 points less, "
+              "see src/export_authors_format.py]")
 
     # BBox: the paper (Tables 5/6) separates referring-point (a <point> inside the
     # target is given) from referring-LULC (language-only search). They score

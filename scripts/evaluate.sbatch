@@ -14,14 +14,16 @@
 #
 # Usage (from the repository root):
 #   sbatch scripts/evaluate.sbatch --checkpoint runs/centralized_captioning/centralized_model_captioning.pt --task captioning
-#   sbatch scripts/evaluate.sbatch --checkpoint runs/fl_all_naive/checkpoints/FL_global_model_round-019.pt  # all 4 tasks
+#   sbatch scripts/evaluate.sbatch --checkpoint runs/fl_all_naive/checkpoints/FL_global_model_round-099.pt  # all 4 tasks
 #   COUNTRIES=Finland sbatch scripts/evaluate.sbatch --checkpoint ... --task captioning
 #   sbatch scripts/evaluate.sbatch --zero_shot --task mcq
 #
 # Options: --checkpoint PATH | --zero_shot, --task NAME (evaluate only this task type;
-# default: all four), --splits (default bench), --max-tokens N,
+# default: all four), --splits (default bench), --max-tokens N (default 256),
 # --repetition-penalty X, --no-repeat-ngram N.
-# Environment: PER_TYPE (500 samples per task), SCORE_MODE, COUNTRIES, RUN_NAME, OUT_DIR.
+# Environment: PER_TYPE (max samples per task; default 7000 = the full bench split,
+# use e.g. 500 for a quick subsample), SCORE_MODE, COUNTRIES, RUN_NAME, OUT_DIR.
+# Defaults = the settings used for all reported results (full bench, 256 new tokens).
 
 set -euo pipefail
 source scripts/common.sh
@@ -31,7 +33,8 @@ CHECKPOINT=""
 ZERO_SHOT=false
 TASK=""
 SPLITS="bench"
-MAX_NEW_TOKENS=128
+MAX_NEW_TOKENS=256
+PER_TYPE="${PER_TYPE:-7000}"
 REPETITION_PENALTY=1.0
 NO_REPEAT_NGRAM=0
 while [ $# -gt 0 ]; do
@@ -73,14 +76,14 @@ mkdir -p "$OUT_DIR"
 
 echo "=== RS-InternVL evaluation ==="
 echo "  Checkpoint:  ${CHECKPOINT:-<zero-shot>}"
-echo "  Task:        ${TASK:-all four}   Splits: $SPLITS   Per type: ${PER_TYPE:-500}"
+echo "  Task:        ${TASK:-all four}   Splits: $SPLITS   Per type: $PER_TYPE   Max new tokens: $MAX_NEW_TOKENS"
 echo "  Countries:   ${COUNTRIES:-all}"
 echo "  Results in:  $OUT_DIR"
 
 python src/run_heldout_eval.py \
   --model_name_or_path "$MODEL_PATH" \
   --splits "$SPLITS" \
-  --per_type "${PER_TYPE:-500}" \
+  --per_type "$PER_TYPE" \
   --chunk_size 100 \
   --max_new_tokens "$MAX_NEW_TOKENS" \
   --repetition_penalty "$REPETITION_PENALTY" \

@@ -11,14 +11,21 @@
 # Federated RS-InternVL LoRA fine-tuning with NVFlare (simulator, one client per GPU).
 # Clients get whole countries (non-IID). Each client splits its data into ROUNDS
 # disjoint slices and trains one slice per round, so the federation sees every sample
-# exactly once, like the one-epoch centralized baseline. Same LoRA recipe, optimizer
-# and effective batch (4 clients x 4) as scripts/train_centralized.sbatch.
+# exactly once, like the one-epoch centralized baseline. Same LoRA recipe and optimizer
+# as scripts/train_centralized.sbatch; every client steps with a batch of 16, the same
+# batch per optimizer step as the centralized run (4 GPUs x 4).
 # Resumes from the latest round checkpoint when resubmitted with the same RUN_NAME.
+#
+# Choosing ROUNDS: what matters is how many steps each client trains between two
+# averaging steps (steps_per_round in the "[lr-schedule]" log line), not the number of
+# rounds itself. Up to about 2,000 worked well; 5,000-7,000 made the clients drift apart.
+# 20 rounds is fine for a single task (about 300-2,100 steps per round, depending on the
+# task and client). For the multi-task model we used ROUNDS=100 (about 1,000-1,400).
 #
 # Add your cluster's options on the command line, e.g. -A <account> -p <partition>.
 #
 # Usage (from the repository root):
-#   sbatch scripts/train_federated.sbatch                        # multi-task, FedAvg
+#   ROUNDS=100 sbatch scripts/train_federated.sbatch             # multi-task, FedAvg
 #   sbatch scripts/train_federated.sbatch --task captioning
 #   AGGREGATOR=hlora sbatch scripts/train_federated.sbatch --task captioning
 #   MAX_STEPS=20 ROUNDS=2 sbatch scripts/train_federated.sbatch  # smoke test
@@ -26,7 +33,7 @@
 # Optional environment variables: NGPUS (= number of clients), ROUNDS (20),
 # AGGREGATOR (naive|hlora), LR_SCHEDULE (global_cosine|constant|sawtooth),
 # RESET_OPT_STATE (auto|always|never), PARTITION (country|season|climate_zone),
-# PER_DEVICE_TRAIN_BATCH_SIZE (4), GRAD_ACCUM (1), MAX_STEPS, SAMPLES, RUN_NAME.
+# PER_DEVICE_TRAIN_BATCH_SIZE (16), GRAD_ACCUM (1), MAX_STEPS, SAMPLES, RUN_NAME.
 
 set -euo pipefail
 source scripts/common.sh
@@ -42,7 +49,7 @@ LR_SCHEDULE="${LR_SCHEDULE:-global_cosine}"  # one cosine over all rounds, persi
 RESET_OPT_STATE="${RESET_OPT_STATE:-auto}"   # auto = clear Adam state each round only for hlora
 PARTITION="${PARTITION:-country}"
 SAMPLES="${SAMPLES:-0}"                      # 0 = all annotation rows
-PER_DEVICE_BS="${PER_DEVICE_TRAIN_BATCH_SIZE:-4}"
+PER_DEVICE_BS="${PER_DEVICE_TRAIN_BATCH_SIZE:-16}"   # batch per client step; smaller GPUs: 4 with GRAD_ACCUM=4
 GRAD_ACCUM="${GRAD_ACCUM:-1}"
 
 TASK="${TASK:-}"
