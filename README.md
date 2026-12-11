@@ -109,9 +109,11 @@ MAX_STEPS=20 ROUNDS=2 sbatch scripts/train_federated.sbatch    # smoke test
 ```
 
 The global adapter of every round is written to
-`runs/fl_<task>_<aggregator>/checkpoints/FL_global_model_round-NNN.pt`, together with
+`runs/fl_<task>_<aggregator>_r<rounds>_b<batch>/checkpoints/FL_global_model_round-NNN.pt`, together with
 `partition.json` (which client owns which countries). Per-client metrics are in
-`runs/<run>/metrics/`. Resubmitting the same command resumes from the last round.
+`runs/<run>/metrics/`. Resubmitting the same command resumes from the last round. On resume the
+adapter and the position in the learning-rate schedule are restored, but the clients' Adam
+moments start from zero again.
 
 **Choosing the number of rounds.** Each client splits its data into `ROUNDS` slices, so
 fewer rounds means more local training between two averaging steps. What matters is
@@ -130,7 +132,7 @@ use `PER_DEVICE_TRAIN_BATCH_SIZE=4 GRAD_ACCUM=4`.
 sbatch scripts/evaluate.sbatch --task captioning \
     --checkpoint runs/centralized_captioning/centralized_model_captioning.pt
 sbatch scripts/evaluate.sbatch \
-    --checkpoint runs/fl_all_naive/checkpoints/FL_global_model_round-099.pt    # all four tasks
+    --checkpoint runs/fl_all_naive_r100_b16/checkpoints/FL_global_model_round-099.pt    # all four tasks
 COUNTRIES=Portugal sbatch scripts/evaluate.sbatch --task captioning --checkpoint ...
 ```
 
@@ -188,13 +190,17 @@ Commands: per task `sbatch --array=0-3 scripts/train_centralized.sbatch --array_
 Differences to the original implementation
 ([BigEarthNet.txt-Code](https://github.com/rsim-tu-berlin/BigEarthNet.txt-Code)) that we are
 aware of: the Transformers-native `InternVL3-1B-hf` instead of the remote-code `InternVL3-1B`;
-the loss covers the whole sequence (prompt, image tokens and answer), not only the answer; one
+the loss covers the whole sequence (prompt, RGB image tokens and answer; the prepended
+Sentinel-1/2 positions are excluded), not only the answer; one
 detection model for both detection subtasks instead of two; AdamW without weight decay;
 learning rate schedule from and to 0 instead of 1e-6; the final adapter after one epoch instead
 of the checkpoint with the lowest validation loss; sensor inputs clipped to +-2 standard
 deviations; RGB contrast-stretched per image; Sentinel-1/2 tokens placed before the prompt
 instead of inside the image block (same number of tokens); Sentinel-1/2 ViT features with
-positional embeddings; at most 256 new tokens instead of 2048.
+positional embeddings; the 10 Sentinel-2 bands are passed to the pretrained Sentinel-2 ViT in
+the order B02, B03, B04, B08, B05, B06, B07, B8A, B11, B12, while the BigEarthNet convention
+(ConfigILM, also used by the authors) is B02-B07, B08, B8A, B11, B12; at most 256 new tokens
+instead of 2048.
 
 ## Acknowledgements
 

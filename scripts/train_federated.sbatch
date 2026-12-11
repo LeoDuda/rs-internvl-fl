@@ -61,7 +61,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 TASK_TAG="${TASK// /_}"
-RUN_NAME="${RUN_NAME:-fl_${TASK_TAG:-all}_${AGGREGATOR}}"
+# The run name carries the settings that change the training, so a run with other settings
+# never resumes from this one. Set RUN_NAME explicitly for anything else you vary.
+RUN_NAME="${RUN_NAME:-fl_${TASK_TAG:-all}_${AGGREGATOR}_r${ROUNDS}_b$((PER_DEVICE_BS * GRAD_ACCUM))}"
 RUN_DIR="$RUNS_DIR/$RUN_NAME"
 CHECKPOINT_DIR="$RUN_DIR/checkpoints"
 

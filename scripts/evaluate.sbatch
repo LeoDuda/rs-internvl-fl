@@ -14,7 +14,7 @@
 #
 # Usage (from the repository root):
 #   sbatch scripts/evaluate.sbatch --checkpoint runs/centralized_captioning/centralized_model_captioning.pt --task captioning
-#   sbatch scripts/evaluate.sbatch --checkpoint runs/fl_all_naive/checkpoints/FL_global_model_round-099.pt  # all 4 tasks
+#   sbatch scripts/evaluate.sbatch --checkpoint runs/fl_all_naive_r100_b16/checkpoints/FL_global_model_round-099.pt  # all 4 tasks
 #   COUNTRIES=Finland sbatch scripts/evaluate.sbatch --checkpoint ... --task captioning
 #   sbatch scripts/evaluate.sbatch --zero_shot --task mcq
 #
