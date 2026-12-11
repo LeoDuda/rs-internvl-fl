@@ -143,7 +143,9 @@ with up to 256 new tokens, the settings used for all our results. For a quick ch
 **Official metrics.** The BLEU-4 printed by `evaluate.sbatch` lowercases and removes
 punctuation, which gives about 2 points more than the official BigEarthNet.txt script
 (case and punctuation kept, whitespace tokens, NLTK corpus BLEU). Binary/MCQ accuracy and
-detection mIoU are identical to the official scripts. To report numbers comparable to the
+detection mIoU gave identical numbers with the official scripts on all our predictions; our
+answer parsing is more lenient, so the two can differ for malformed outputs (e.g. a binary
+answer that does not start with yes/no). To report numbers comparable to the
 paper, convert the predictions and run the official evaluation code from
 [BigEarthNet.txt-Code](https://github.com/rsim-tu-berlin/BigEarthNet.txt-Code)
 (`Bench/eval`), which also computes ROUGE-L, METEOR, CIDEr and BERTScore:
@@ -183,11 +185,16 @@ Commands: per task `sbatch --array=0-3 scripts/train_centralized.sbatch --array_
 `sbatch scripts/train_federated.sbatch --task <task>` (20 rounds); multi-task
 `sbatch scripts/train_centralized.sbatch` and `ROUNDS=100 sbatch scripts/train_federated.sbatch`.
 
-Differences to the original implementation that we are aware of: the loss covers the whole
-sequence (prompt, image tokens and answer), not only the answer; one detection model for both
-detection subtasks instead of two; AdamW without weight decay; learning rate warmup from 0;
-sensor inputs clipped to +-2 standard deviations; RGB contrast-stretched per image; Sentinel-1/2
-tokens placed before the prompt; at most 256 new tokens.
+Differences to the original implementation
+([BigEarthNet.txt-Code](https://github.com/rsim-tu-berlin/BigEarthNet.txt-Code)) that we are
+aware of: the Transformers-native `InternVL3-1B-hf` instead of the remote-code `InternVL3-1B`;
+the loss covers the whole sequence (prompt, image tokens and answer), not only the answer; one
+detection model for both detection subtasks instead of two; AdamW without weight decay;
+learning rate schedule from and to 0 instead of 1e-6; the final adapter after one epoch instead
+of the checkpoint with the lowest validation loss; sensor inputs clipped to +-2 standard
+deviations; RGB contrast-stretched per image; Sentinel-1/2 tokens placed before the prompt
+instead of inside the image block (same number of tokens); Sentinel-1/2 ViT features with
+positional embeddings; at most 256 new tokens instead of 2048.
 
 ## Acknowledgements
 

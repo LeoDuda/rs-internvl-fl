@@ -295,7 +295,8 @@ def main():
     splits = [s.strip() for s in args.splits.split(",") if s.strip()] or ["train", "validation"]
     if "bench" in splits:
         raise ValueError(
-            "The 'bench' split is the held-out benchmark (1,082 manually verified pairs) "
+            "The 'bench' split is the held-out benchmark (1,082 manually verified image pairs, "
+            "15,029 annotations) "
             "and must never be used for training. Remove 'bench' from --splits."
         )
 
@@ -395,9 +396,10 @@ def main():
     trainer.data_collator = SensorDataCollator(trainer.data_collator)
     _ProgressCallback.start_time = time.time()
 
-    # Check that prompt tokens are masked (-100) in the labels. Only fail if none
-    # of the sampled batches contains any -100: short-task batches (e.g. bounding
-    # box) can have equal-length sequences and therefore no padding to mask.
+    # Sanity check of the labels. With the pinned TRL version the collator masks only
+    # padding with -100 (the loss covers the whole sequence, see README), so this only
+    # confirms that padding is excluded from the loss. Batches of equal-length sequences
+    # contain no padding, so a missing -100 is a warning, not an error.
     if len(eval_dataset) > 0:
         n_check_batches = 8
         masked_batches = 0
@@ -410,14 +412,11 @@ def main():
             if checked >= n_check_batches:
                 break
         if checked and masked_batches == 0:
-            raise RuntimeError(
-                f"Prompt masking appears broken: {n_check_batches}+ batches sampled, "
-                "none contained -100. TRL collator may not be masking prompt tokens. "
-                "Check TRL version and data collator configuration."
-            )
-        if checked:
-            print(f"[info] Prompt masking verified: {masked_batches}/{checked} sampled batches "
-                  f"contain -100 (masked)")
+            print(f"[warn] none of {checked} sampled batches contains masked (-100) label "
+                  "positions; check the TRL version and data collator if sequences are padded.")
+        elif checked:
+            print(f"[info] label masking: {masked_batches}/{checked} sampled batches contain "
+                  "-100 (padding excluded from the loss)")
 
     resume_ckpt = None if args.no_resume else _find_resumable_checkpoint(args.output_dir)
     if resume_ckpt:

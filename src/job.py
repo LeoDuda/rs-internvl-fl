@@ -46,7 +46,9 @@ def define_parser():
                         help="Non-IID partition: whole groups of this attribute are assigned to one client.")
     parser.add_argument("--samples", type=int, default=0,
                         help="Total sample budget distributed across clients, proportional to group sizes "
-                             "(0 = all annotation rows).")
+                             "(0 = all annotation rows; use 0). The partition is computed over the whole "
+                             "annotation table, including the test and bench rows that clients later filter "
+                             "out, so a budget > 0 does not translate into that many training samples.")
     parser.add_argument("--validation_size_per_client", type=int, default=25,
                         help="Held-out validation samples per client.")
     parser.add_argument("--s1_dir", type=str, required=True, help="Sentinel-1 GeoTIFF directory.")
